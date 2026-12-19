@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSOCStore } from '@/lib/store';
 import { PageTransition } from '@/components/SkeletonLoader';
@@ -15,8 +15,17 @@ function IncidentDetailsContent() {
     escalateIncident, 
     resolveIncident, 
     addIncidentComment,
-    currentUser 
+    currentUser,
+    authToken,
+    fetchAlertsFromBackend,
+    fetchIncidentsFromBackend
   } = useSOCStore();
+
+  // Refresh incident data on mount (and when auth token changes)
+  useEffect(() => {
+    if (!authToken) return;
+    fetchAlertsFromBackend().then(() => fetchIncidentsFromBackend());
+  }, [authToken, fetchAlertsFromBackend, fetchIncidentsFromBackend]);
 
   const activeId = searchParams.get('id') || 'INC-8924';
   

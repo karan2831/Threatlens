@@ -13,6 +13,9 @@ const PROTECTED_PREFIXES = [
   "/threat-intelligence",
   "/assets",
   "/reports",
+  "/connectors",
+  "/operations",
+  "/simulations",
   "/settings",
 ];
 

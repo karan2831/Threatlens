@@ -1,0 +1,9 @@
+node_modules
+.next
+dist
+.venv
+backend/.venv
+backend/__pycache__
+backend/**/*.pyc
+.git
+.gitignore

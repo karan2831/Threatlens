@@ -49,13 +49,20 @@ class SyslogConnector:
     @classmethod
     async def start_listener(cls):
         loop = asyncio.get_running_loop()
-        transport, protocol = await loop.create_datagram_endpoint(
-            lambda: SyslogProtocol(cls),
-            local_addr=(cls.HOST, cls.PORT)
-        )
-        cls._start_time = datetime.utcnow()
-        cls._listener_task = transport
-        logger.info(f"Syslog listener started on {cls.HOST}:{cls.PORT}")
+        try:
+            transport, protocol = await loop.create_datagram_endpoint(
+                lambda: SyslogProtocol(cls),
+                local_addr=(cls.HOST, cls.PORT)
+            )
+            cls._start_time = datetime.utcnow()
+            cls._listener_task = transport
+            logger.info(f"Syslog listener started on {cls.HOST}:{cls.PORT}")
+        except OSError as e:
+            cls._listener_task = None
+            logger.warning(
+                f"Syslog UDP listener could not bind to {cls.HOST}:{cls.PORT} ({e}). "
+                "Continuing without UDP syslog ingestion."
+            )
 
     @classmethod
     def stop_listener(cls):

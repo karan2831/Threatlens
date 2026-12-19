@@ -1,13 +1,20 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSOCStore } from '@/lib/store';
 import { PageTransition } from '@/components/SkeletonLoader';
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { incidents, riskScore, systemStatus, recentTelemetryEvents, telemetryQueueSize, wsStatus } = useSOCStore();
+  const { incidents, riskScore, systemStatus, recentTelemetryEvents, telemetryQueueSize, wsStatus, authToken, fetchAlertsFromBackend, fetchIncidentsFromBackend, fetchAssetsFromBackend } = useSOCStore();
+
+  // Refresh all key data on mount (and when auth token changes)
+  useEffect(() => {
+    if (!authToken) return;
+    fetchAlertsFromBackend().then(() => fetchIncidentsFromBackend());
+    fetchAssetsFromBackend();
+  }, [authToken, fetchAlertsFromBackend, fetchIncidentsFromBackend, fetchAssetsFromBackend]);
 
   const activeIncidents = incidents.filter(i => i.status !== 'Resolved');
   const activeIncidentsCount = activeIncidents.length;

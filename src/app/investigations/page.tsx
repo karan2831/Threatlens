@@ -47,9 +47,44 @@ function InvestigationContent() {
   
   const [quarantinedAssets, setQuarantinedAssets] = useState<string[]>([]);
   const [blockedIps, setBlockedIps] = useState<string[]>([]);
+  const [canvasDimensions, setCanvasDimensions] = useState<{ width: number; height: number }>({
+    width: 700,
+    height: 420
+  });
+
+  useEffect(() => {
+    const updateDimensions = () => {
+      const parent = canvasRef.current?.parentElement;
+      if (parent) {
+        const w = parent.clientWidth;
+        const h = parent.clientHeight || 450;
+        if (w > 0) {
+          setCanvasDimensions(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+        }
+      }
+    };
+
+    updateDimensions();
+    window.addEventListener('resize', updateDimensions);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && canvasRef.current?.parentElement) {
+      observer = new ResizeObserver(() => {
+        updateDimensions();
+      });
+      observer.observe(canvasRef.current.parentElement);
+    }
+
+    return () => {
+      window.removeEventListener('resize', updateDimensions);
+      observer?.disconnect();
+    };
+  }, []);
 
   // 1. Initial Load: Fetch investigations & SOAR history
   useEffect(() => {
+    if (!authToken) return;
+
     fetchInvestigationsFromBackend();
     fetchActionHistory();
   }, [fetchInvestigationsFromBackend, fetchActionHistory, authToken]);
@@ -76,45 +111,82 @@ function InvestigationContent() {
   const positionedNodes: CanvasNode[] = useMemo(() => {
     if (!investigationGraph || !investigationGraph.nodes) return [];
 
+    const STAGE_ORDER: Record<string, number> = {
+      user: 0,
+      host: 1,
+      process: 2,
+      ip: 3,
+      alert: 4,
+      incident: 5
+    };
+
+    const availableWidth = canvasDimensions.width > 0 ? canvasDimensions.width : 700;
+    const availableHeight = canvasDimensions.height > 0 ? canvasDimensions.height : 380;
+
+    // Responsive padding and spacing across the available width
+    const leftPadding = Math.max(50, Math.min(80, availableWidth * 0.1));
+    const rightPadding = Math.max(50, Math.min(80, availableWidth * 0.1));
+    const usableWidth = Math.max(250, availableWidth - leftPadding - rightPadding);
+    const totalStages = 5; // 6 stages indexed 0 to 5
+    const step = usableWidth / totalStages;
+
+    const typeCounts: Record<string, number> = {};
+
     return investigationGraph.nodes.map((node: any, index: number) => {
-      // Sequence: User -> Host -> Process -> IP -> Alert -> Incident
-      let x = 200;
-      let y = 250;
+      const typeLower = (node.type || '').toLowerCase();
+      const typeIndex = typeCounts[typeLower] || 0;
+      typeCounts[typeLower] = typeIndex + 1;
+
+      // Determine horizontal stage index (0 to 5 for the 6 Kill Chain phases)
+      let stageIndex = index;
+      if (typeLower in STAGE_ORDER) {
+        stageIndex = STAGE_ORDER[typeLower];
+      }
+
+      let baseY = 190;
       let color = '#58a6ff'; // default primary
       let icon = '🌐';
 
-      const typeLower = node.type.toLowerCase();
       if (typeLower === 'user') {
-        x = 100;
-        y = 200 + (index * 40);
+        baseY = 200;
         color = '#30fb91'; // secondary green
         icon = '👤';
       } else if (typeLower === 'host') {
-        x = 240;
-        y = 160 + (index * 60);
+        baseY = 160;
         color = '#58a6ff'; // primary blue
         icon = '💻';
       } else if (typeLower === 'process') {
-        x = 420;
-        y = 220 + (index * 50);
+        baseY = 220;
         color = '#ffba42'; // warning orange
         icon = '⌨️';
       } else if (typeLower === 'ip') {
-        x = 600;
-        y = 150 + (index * 70);
+        baseY = 150;
         color = '#ec7a82'; // domain/IP pink
         icon = '🌐';
       } else if (typeLower === 'alert') {
-        x = 760;
-        y = 240 + (index * 60);
+        baseY = 220;
         color = '#F85149'; // critical red
         icon = '⚠️';
       } else if (typeLower === 'incident') {
-        x = 920;
-        y = 200 + (index * 60);
+        baseY = 170;
         color = '#ff4a5a'; // Incident red
         icon = '🚨';
       }
+
+      const radius = node.type === 'Alert' || node.type === 'Incident' ? 24 : 20;
+
+      // Calculate responsive x coordinate
+      let x = leftPadding + (stageIndex * step);
+      if (typeIndex > 0) {
+        x += (typeIndex % 2 === 1 ? 1 : -1) * 15;
+      }
+
+      // Bound x strictly within [radius + 10, availableWidth - radius - 10]
+      x = Math.max(radius + 10, Math.min(availableWidth - radius - 10, x));
+
+      // Calculate bounded y coordinate
+      let y = baseY + (typeIndex * 40);
+      y = Math.max(radius + 15, Math.min(availableHeight - radius - 35, y));
 
       return {
         id: node.id,
@@ -123,12 +195,12 @@ function InvestigationContent() {
         icon,
         x,
         y,
-        radius: node.type === 'Alert' || node.type === 'Incident' ? 24 : 20,
+        radius,
         color,
         details: node.details
       };
     });
-  }, [investigationGraph]);
+  }, [investigationGraph, canvasDimensions.width, canvasDimensions.height]);
 
   const positionedLinks: CanvasLink[] = useMemo(() => {
     if (!investigationGraph || !investigationGraph.relationships) return [];
@@ -138,6 +210,9 @@ function InvestigationContent() {
       label: rel.type.replace(/_/g, ' ')
     }));
   }, [investigationGraph]);
+
+  console.log('[Investigation Graph] nodes:', positionedNodes);
+  console.log('[Investigation Graph] links:', positionedLinks);
 
   // Canvas Drawing & Interactive Telemetry Loop
   useEffect(() => {
@@ -158,10 +233,22 @@ function InvestigationContent() {
     };
 
     resizeCanvas();
+    console.log('[Canvas Diagnostic] canvas width:', canvas.width);
+    console.log('[Canvas Diagnostic] canvas height:', canvas.height);
+    console.log('[Canvas Diagnostic] parent width:', canvas.parentElement?.clientWidth);
+    console.log('[Canvas Diagnostic] parent height:', canvas.parentElement?.clientHeight);
+    console.log('[Canvas Diagnostic] positioned nodes:', positionedNodes);
+    console.log('[Canvas Diagnostic] positioned links:', positionedLinks);
     window.addEventListener('resize', resizeCanvas);
 
     const drawGraph = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      console.log('[Canvas Diagnostic] drawGraph running:', {
+        width: canvas.width,
+        height: canvas.height,
+        nodes: positionedNodes.length,
+        links: positionedLinks.length
+      });
 
       // 1. Draw connection link vectors
       positionedLinks.forEach(link => {

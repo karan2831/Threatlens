@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSOCStore } from '@/lib/store';
 import { PageTransition } from '@/components/SkeletonLoader';
@@ -9,7 +9,13 @@ function AlertsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   
-  const { incidents, assignIncident, escalateIncident, resolveIncident, currentUser } = useSOCStore();
+  const { incidents, assignIncident, escalateIncident, resolveIncident, currentUser, authToken, fetchIncidentsFromBackend, fetchAlertsFromBackend } = useSOCStore();
+
+  // Refresh incidents data on mount (and whenever auth token changes)
+  useEffect(() => {
+    if (!authToken) return;
+    fetchAlertsFromBackend().then(() => fetchIncidentsFromBackend());
+  }, [authToken, fetchAlertsFromBackend, fetchIncidentsFromBackend]);
 
   const urlFilter = searchParams.get('filter') || 'ALL';
   const urlSeverity = searchParams.get('severity') || 'ALL';

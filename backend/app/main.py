@@ -165,13 +165,16 @@ async def lifespan(app: FastAPI):
     logger.info("Starting UDP Syslog Listener...")
     await SyslogConnector.start_listener()
     
-    from connectors.suricata_connector import SuricataConnector
-    logger.info("Starting Suricata EVE JSON ingestion...")
-    suricata_task = asyncio.create_task(
-        SuricataConnector.tail_eve_file(
-            "C:/Users/bodhg/Desktop/suricata/logs/eve.json"
+    suricata_eve_path = os.getenv("SURICATA_EVE_PATH")
+    if suricata_eve_path:
+        from connectors.suricata_connector import SuricataConnector
+        logger.info(f"Starting Suricata EVE JSON ingestion from {suricata_eve_path}...")
+        suricata_task = asyncio.create_task(
+            SuricataConnector.tail_eve_file(suricata_eve_path)
         )
-    )
+    else:
+        logger.info("Suricata EVE ingestion disabled (SURICATA_EVE_PATH not set)")
+        suricata_task = None
     
     yield
     # Shutdown actions: cancel tasks
@@ -218,8 +221,15 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:3001",
+        # Network interface access (Windows host-only / LAN)
+        "http://192.168.197.1:3000",
+        "http://192.168.197.1:3001",
         "https://your-domain.com"
     ],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

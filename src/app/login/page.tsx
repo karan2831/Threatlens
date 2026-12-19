@@ -2,10 +2,8 @@
 
 import React, { useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,11 +24,18 @@ export default function LoginPage() {
       });
 
       if (result?.error) {
+        if (result.code === 'backend_unavailable') {
+          setError('SIEM ERROR: Unable to reach the FastAPI authentication gateway (port 8000). Ensure the backend service is running.');
+        } else if (result.code === 'account_disabled') {
+          setError('ACCESS DENIED: Operator security account is deactivated.');
+        } else {
+          setError('ACCESS DENIED: Invalid operational credentials or authorization token.');
+        }
+      } else if (!result?.ok) {
         setError('ACCESS DENIED: Invalid operational credentials or authorization token.');
       } else {
-        // Successful login, route to dashboard
-        router.push('/dashboard');
-        router.refresh();
+        // Full navigation guarantees AuthProvider hydrates with the freshly issued session cookie
+        window.location.assign('/dashboard');
       }
     } catch (err) {
       console.error(err);

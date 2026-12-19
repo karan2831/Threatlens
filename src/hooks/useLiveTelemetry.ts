@@ -3,6 +3,7 @@ import { useSOCStore } from '../lib/store';
 import { TelemetryWebSocketClient } from '../lib/telemetry-ws';
 
 export function useLiveTelemetry() {
+  const authToken = useSOCStore(state => state.authToken);
   const settings = useSOCStore(state => state.settings);
   const ingestLiveAlert = useSOCStore(state => state.ingestLiveAlert);
   const addTelemetryEvent = useSOCStore(state => state.addTelemetryEvent);
@@ -17,8 +18,9 @@ export function useLiveTelemetry() {
 
   const clientRef = useRef<TelemetryWebSocketClient | null>(null);
 
-  // Sync baseline states upon component mounting
+  // Sync baseline states once the session access token is hydrated
   useEffect(() => {
+    if (!authToken) return;
     const initData = async () => {
       await fetchAlertsFromBackend();
       await fetchIncidentsFromBackend();
@@ -26,7 +28,7 @@ export function useLiveTelemetry() {
       await fetchThreatIntelFromBackend();
     };
     initData();
-  }, [fetchAlertsFromBackend, fetchIncidentsFromBackend, fetchAssetsFromBackend, fetchThreatIntelFromBackend]);
+  }, [authToken, fetchAlertsFromBackend, fetchIncidentsFromBackend, fetchAssetsFromBackend, fetchThreatIntelFromBackend]);
 
   useEffect(() => {
     // Instantiate WebSocket Client linked directly to settings thresholds and Yara rule enables

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { TelemetryEvent } from '@/types/soc';
 import { signOut } from 'next-auth/react';
+import { getApiBaseUrl } from '@/lib/api-config';
 
 export interface User {
   name: string;
@@ -130,7 +131,7 @@ export interface SOCState {
   currentUser: User;
   userRole: 'L1' | 'L2' | 'L3' | 'Admin' | 'SOC Analyst' | 'Team Lead';
   authToken: string | null;
-  
+
   // System Telemetry Metrics
   wsConnected: boolean;
   wsStatus: 'CONNECTING' | 'OPEN' | 'CLOSED' | 'RECONNECTING';
@@ -138,10 +139,10 @@ export interface SOCState {
   recentTelemetryEvents: TelemetryEvent[];
   riskScore: number;
   systemStatus: SystemStatus;
-  
+
   // Real-Time Notification Stream
   notifications: Notification[];
-  
+
   // Incident, Asset, Intel repositories
   alerts: any[];
   incidents: Incident[];
@@ -155,7 +156,7 @@ export interface SOCState {
   investigationEvidence: any[];
   reports: Report[];
   settings: Settings;
-  
+
   // Actions / Workflows
   login: (user: User, role: 'L1' | 'L2' | 'L3' | 'Admin' | 'SOC Analyst' | 'Team Lead', token?: string | null) => void;
   logout: () => void;
@@ -212,7 +213,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   telemetryQueueSize: 0,
   recentTelemetryEvents: [],
   riskScore: 68,
-  
+
   systemStatus: {
     logCollectors: 'healthy',
     threatFeeds: 'healthy',
@@ -287,7 +288,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       wsStatus: nextConnected ? 'OPEN' : 'CLOSED'
     };
   }),
-  
+
   assignIncident: async (incidentId, analystName) => {
     set(state => {
       const updatedIncidents = state.incidents.map(inc => {
@@ -321,13 +322,13 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       }
 
       if (associatedAlertId) {
-        await fetch(`http://localhost:8000/alerts/${associatedAlertId}/assign`, {
+        await fetch(`${getApiBaseUrl()}/alerts/${associatedAlertId}/assign`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ analyst_name: analystName })
         });
       } else {
-        await fetch(`http://localhost:8000/incidents/${incidentId}/status`, {
+        await fetch(`${getApiBaseUrl()}/incidents/${incidentId}/status`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ status: 'In Review' })
@@ -369,7 +370,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       unread: true
     };
 
-    return { 
+    return {
       incidents: updatedIncidents,
       notifications: [newNotification, ...state.notifications]
     };
@@ -407,13 +408,13 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       }
 
       if (associatedAlertId) {
-        await fetch(`http://localhost:8000/alerts/${associatedAlertId}/resolve`, {
+        await fetch(`${getApiBaseUrl()}/alerts/${associatedAlertId}/resolve`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ resolution_details: comment })
         });
       } else {
-        await fetch(`http://localhost:8000/incidents/${incidentId}/status`, {
+        await fetch(`${getApiBaseUrl()}/incidents/${incidentId}/status`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ status: 'Resolved' })
@@ -466,7 +467,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       format: 'PDF',
       status: 'Completed'
     };
-    
+
     const newNotification: Notification = {
       id: 'n_rep_' + Date.now(),
       text: `Report "${title}" successfully compiled and ready.`,
@@ -500,7 +501,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       }
       return ast;
     });
-    
+
     // Log active isolation action inside related incidents
     const updatedIncidents = state.incidents.map(inc => {
       if (inc.targetAsset.includes(assetName)) {
@@ -664,11 +665,11 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       };
-      
-      const res = await fetch('http://localhost:8000/alerts', { headers });
-      
+
+      const res = await fetch(`${getApiBaseUrl()}/alerts`, { headers });
+
       console.log(`[API Diagnostic] GET /alerts | Auth present: ${!!token} | Token length: ${token ? token.length : 0} | Status: ${res.status}`);
-      
+
       if (!res.ok) {
         const text = await res.text();
         console.error(`[API ERROR] Endpoint: GET /alerts | Status: ${res.status} | Body: ${text}`);
@@ -685,7 +686,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         set(state => ({ apiErrors: { ...state.apiErrors, alerts: message } }));
         return;
       }
-      
+
       set(state => ({ apiErrors: { ...state.apiErrors, alerts: null } }));
       const data = await res.json();
       const mapped = data.map((dbAlert: any) => ({
@@ -718,9 +719,9 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       };
-      
-      const res = await fetch('http://localhost:8000/incidents', { headers });
-      
+
+      const res = await fetch(`${getApiBaseUrl()}/incidents`, { headers });
+
       console.log(`[API Diagnostic] GET /incidents | Auth present: ${!!token} | Token length: ${token ? token.length : 0} | Status: ${res.status}`);
 
       if (!res.ok) {
@@ -739,20 +740,20 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         set(state => ({ apiErrors: { ...state.apiErrors, incidents: message } }));
         return;
       }
-      
+
       set(state => ({ apiErrors: { ...state.apiErrors, incidents: null } }));
       const data = await res.json();
-      
+
       // Attempt to link incident to its first mapped alert to extract IPs
       const currentAlerts = get().alerts || [];
-      
+
       const mapped = data.map((dbInc: any) => {
         const priority = dbInc.priority;
-        
+
         let targetIp = 'Unknown IP';
         let targetAsset = 'Unknown Asset';
         let attackerIp = 'Unknown Source';
-        
+
         // Find the first alert associated with this incident
         if (dbInc.alert_ids && dbInc.alert_ids.length > 0) {
           const firstAlertId = dbInc.alert_ids[0];
@@ -811,9 +812,9 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       };
-      
-      const res = await fetch('http://localhost:8000/assets', { headers });
-      
+
+      const res = await fetch(`${getApiBaseUrl()}/assets`, { headers });
+
       console.log(`[API Diagnostic] GET /assets | Auth present: ${!!token} | Token length: ${token ? token.length : 0} | Status: ${res.status}`);
 
       if (!res.ok) {
@@ -832,7 +833,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         set(state => ({ apiErrors: { ...state.apiErrors, assets: message } }));
         return;
       }
-      
+
       set(state => ({ apiErrors: { ...state.apiErrors, assets: null } }));
       const data = await res.json();
       const mapped = data.map((dbAsset: any) => ({
@@ -862,9 +863,9 @@ export const useSOCStore = create<SOCState>((set, get) => ({
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       };
-      
+
       // 1. Fetch IOCs
-      const iocsRes = await fetch('http://localhost:8000/threat-intelligence/iocs', { headers });
+      const iocsRes = await fetch(`${getApiBaseUrl()}/threat-intelligence/iocs`, { headers });
       console.log(`[API Diagnostic] GET /threat-intelligence/iocs | Auth present: ${!!token} | Token length: ${token ? token.length : 0} | Status: ${iocsRes.status}`);
       let fetchedIOCs = [];
       if (iocsRes.ok) {
@@ -881,7 +882,7 @@ export const useSOCStore = create<SOCState>((set, get) => ({
       }
 
       // 2. Fetch CVEs
-      const cvesRes = await fetch('http://localhost:8000/threat-intelligence/cves', { headers });
+      const cvesRes = await fetch(`${getApiBaseUrl()}/threat-intelligence/cves`, { headers });
       console.log(`[API Diagnostic] GET /threat-intelligence/cves | Auth present: ${!!token} | Token length: ${token ? token.length : 0} | Status: ${cvesRes.status}`);
       let fetchedCVEs = [];
       if (cvesRes.ok) {
@@ -914,11 +915,14 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchInvestigationsFromBackend: async () => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+      if (!token) {
+        return;
       }
-      const res = await fetch('http://localhost:8000/investigations', { headers });
+      const headers: any = {
+        'Authorization': `Bearer ${token}`
+      };
+
+      const res = await fetch(`${getApiBaseUrl()}/investigations`, { headers });
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       set({ investigations: data });
@@ -930,27 +934,34 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchInvestigationDetails: async (id) => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+      if (!token) {
+        return;
       }
+      const headers: any = {
+        'Authorization': `Bearer ${token}`
+      };
 
       // 1. Fetch Graph
-      const graphRes = await fetch(`http://localhost:8000/investigations/${id}/graph`, { headers });
+      const graphRes = await fetch(`${getApiBaseUrl()}/investigations/${id}/graph`, { headers });
+      console.log('[Investigation Details] requested ID:', id);
+      console.log('[Investigation Details] graph URL:', `${getApiBaseUrl()}/investigations/${id}/graph`);
+      console.log('[Investigation Details] graph status:', graphRes.status);
+      console.log('[Investigation Details] graph ok:', graphRes.ok);
       let graphData = null;
       if (graphRes.ok) {
         graphData = await graphRes.json();
       }
+      console.log('[Investigation Details] graph data:', graphData);
 
       // 2. Fetch Timeline
-      const timelineRes = await fetch(`http://localhost:8000/investigations/${id}/timeline`, { headers });
+      const timelineRes = await fetch(`${getApiBaseUrl()}/investigations/${id}/timeline`, { headers });
       let timelineData = [];
       if (timelineRes.ok) {
         timelineData = await timelineRes.json();
       }
 
       // 3. Fetch Evidence
-      const evidenceRes = await fetch(`http://localhost:8000/investigations/${id}/evidence`, { headers });
+      const evidenceRes = await fetch(`${getApiBaseUrl()}/investigations/${id}/evidence`, { headers });
       let evidenceData = [];
       if (evidenceRes.ok) {
         evidenceData = await evidenceRes.json();
@@ -969,10 +980,14 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchActionHistory: async () => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch('http://localhost:8000/response/history', { headers });
+      if (!token) {
+        return;
+      }
+      const headers: any = {
+        'Authorization': `Bearer ${token}`
+      };
+
+      const res = await fetch(`${getApiBaseUrl()}/response/history`, { headers });
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       set({ actionHistory: data });
@@ -984,20 +999,20 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   triggerSOARAction: async (endpoint: string, payload: any) => {
     try {
       const token = get().authToken;
-      const headers: any = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch(`http://localhost:8000/response/${endpoint}`, {
+      if (!token) return false;
+      const headers: any = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+
+      const res = await fetch(`${getApiBaseUrl()}/response/${endpoint}`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload)
       });
-      
+
       if (!res.ok) {
         console.error(`SOAR action ${endpoint} failed`);
         return false;
       }
-      
+
       // Refresh history & active investigations timeline
       get().fetchActionHistory();
       const activeInv = get().activeInvestigationId;
@@ -1014,10 +1029,10 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchConnectorsFromBackend: async () => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch('http://localhost:8000/connectors', { headers });
+      if (!token) return;
+      const headers: any = { 'Authorization': `Bearer ${token}` };
+
+      const res = await fetch(`${getApiBaseUrl()}/connectors`, { headers });
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       set({ connectors: data });
@@ -1029,15 +1044,15 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   toggleConnector: async (id: string, enable: boolean) => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
+      if (!token) return false;
+      const headers: any = { 'Authorization': `Bearer ${token}` };
+
       const endpoint = enable ? 'enable' : 'disable';
-      const res = await fetch(`http://localhost:8000/connectors/${id}/${endpoint}`, {
+      const res = await fetch(`${getApiBaseUrl()}/connectors/${id}/${endpoint}`, {
         method: 'POST',
         headers
       });
-      
+
       if (!res.ok) return false;
       get().fetchConnectorsFromBackend();
       return true;
@@ -1050,10 +1065,10 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchSimulationHistory: async () => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch('http://localhost:8000/simulations/history', { headers });
+      if (!token) return;
+      const headers: any = { 'Authorization': `Bearer ${token}` };
+
+      const res = await fetch(`${getApiBaseUrl()}/simulations/history`, { headers });
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       set({ simulationHistory: data });
@@ -1065,10 +1080,10 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   runSimulation: async (scenario: string) => {
     try {
       const token = get().authToken;
-      const headers: any = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch('http://localhost:8000/simulations/run', {
+      if (!token) return false;
+      const headers: any = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+
+      const res = await fetch(`${getApiBaseUrl()}/simulations/run`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ scenario_name: scenario })
@@ -1085,10 +1100,10 @@ export const useSOCStore = create<SOCState>((set, get) => ({
   fetchSystemPerformance: async () => {
     try {
       const token = get().authToken;
-      const headers: any = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      
-      const res = await fetch('http://localhost:8000/system/performance', { headers });
+      if (!token) return;
+      const headers: any = { 'Authorization': `Bearer ${token}` };
+
+      const res = await fetch(`${getApiBaseUrl()}/system/performance`, { headers });
       if (!res.ok) throw new Error('Fetch failed');
       const data = await res.json();
       set({ systemPerformance: data });

@@ -1,5 +1,6 @@
 import { TelemetryEvent } from '@/types/soc';
 import { processTelemetryEvent } from '@/lib/detection-engine';
+import { getWsBaseUrl } from '@/lib/api-config';
 
 export type WSStatus = 'CONNECTING' | 'OPEN' | 'CLOSED' | 'RECONNECTING';
 
@@ -11,7 +12,7 @@ export interface WSEventMap {
 }
 
 export class TelemetryWebSocketClient {
-  private url = 'ws://localhost:8000/ws/telemetry';
+  private url = `${getWsBaseUrl()}/ws/telemetry`;
   private socket: WebSocket | null = null;
   private status: WSStatus = 'CLOSED';
   private listeners: Partial<WSEventMap> = {};
